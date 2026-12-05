@@ -9,19 +9,13 @@ npm install
 npm run dev
 ```
 
-Create a production build with:
-
-```bash
-npm run build
-```
-
-The built site is written to `dist/`.
+Create a production build with `npm run build`. The output is written to `dist/`.
 
 ## Deploy to Vercel
 
-Import the project folder containing `package.json` into Vercel. Use the Vite framework preset, `npm run build` as the build command, and `dist` as the output directory. Vercel will install dependencies from `package-lock.json`.
+Deploy the project root: the folder containing `package.json`, `vercel.json`, and the `api/` directory. Set the Vercel root directory to that folder, use the Vite framework preset, build command `npm run build`, and output directory `dist`.
 
-The Vercel rewrites route ESPN feed requests through the deployment and send app routes, such as team and match pages, to the React app.
+`api/espn.js` is the serverless proxy for ESPN's public feed. Keep it in the `api/` directory at the project root so fixture, standings, news, and match detail requests return JSON. `vercel.json` sends client-side app routes to the Vite entry point.
 
 ## Data sources
 

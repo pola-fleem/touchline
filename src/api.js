@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 const TSDB = 'https://www.thesportsdb.com/api/v1/json/123'
-const ES = '/espn/apis/site/v2/sports/soccer'
+const espnUrl = (path, params = {}) => '/api/espn?' + new URLSearchParams({ path, ...params })
 const cache = new Map()
 // Stable feeds stay cached; live feeds pass a short expiration.
 function cached(url, ttlMs = null) {
@@ -10,6 +10,8 @@ function cached(url, ttlMs = null) {
   item.promise = fetch(url).then(r => {
     if (r.status === 429) throw new Error('Rate limit reached. Wait a minute and try again.')
     if (!r.ok) throw new Error(`Request failed (${r.status})`)
+    const contentType = r.headers.get('content-type') || ''
+    if (!contentType.includes('json')) throw new Error('Sports feed returned HTML instead of JSON. Redeploy the latest project files, including api/espn.js.')
     return r.json()
   }).then(data => {
     item.expiresAt = ttlMs === null ? Infinity : Date.now() + ttlMs
@@ -31,7 +33,7 @@ const flat = a => (a || []).flatMap(x => (x.items ? x.items : [x]))
 
 // ESPN public feed (unofficial): standings, scores, teams, rosters, match summaries
 export const espn = {
-  standings: l => cached(`/espn/apis/v2/sports/soccer/${l}/standings`, 45000).then(d => {
+  standings: l => cached(espnUrl(`apis/v2/sports/soccer/${l}/standings`), 45000).then(d => {
     const collect = node => [...(node.standings?.entries || []), ...(node.children || []).flatMap(collect)]
     return collect(d)
   }),
@@ -39,7 +41,7 @@ export const espn = {
     const today = new Date(); today.setHours(0, 0, 0, 0)
     const requests = Array.from({ length: 7 }, (_, i) => {
       const date = new Date(today); date.setDate(date.getDate() - (6 - i))
-      return cached(`${ES}/${l}/scoreboard?dates=${ymd(date)}&limit=200`, 45000)
+      return cached(espnUrl(`apis/site/v2/sports/soccer/${l}/scoreboard`, { dates: ymd(date), limit: 200 }), 45000)
     })
     const days = await Promise.all(requests)
     const events = days.flatMap(day => day.events || [])
@@ -48,13 +50,13 @@ export const espn = {
   recent: l => espn.recentEvents(l).then(events => events.map(norm)),
   today: (l, date = new Date()) => {
     const key = typeof date === 'string' ? date.replaceAll('-', '') : ymd(date)
-    return cached(`${ES}/${l}/scoreboard?dates=${key}&limit=200`, 10000).then(d => (d.events || []).map(norm))
+    return cached(espnUrl(`apis/site/v2/sports/soccer/${l}/scoreboard`, { dates: key, limit: 200 }), 10000).then(d => (d.events || []).map(norm))
   },
-  team: (l, id) => cached(`${ES}/${l}/teams/${id}`).then(d => d.team),
-  roster: (l, id) => cached(`${ES}/${l}/teams/${id}/roster`).then(d => flat(d.athletes)),
-  schedule: (l, id) => cached(`${ES}/${l}/teams/${id}/schedule`).then(d => (d.events || []).map(norm)),
-  summary: (l, id) => cached(`${ES}/${l}/summary?event=${id}`, 10000),
-  news: l => cached(`${ES}/${l}/news`).then(d => d.articles || []),
+  team: (l, id) => cached(espnUrl(`apis/site/v2/sports/soccer/${l}/teams/${id}`)).then(d => d.team),
+  roster: (l, id) => cached(espnUrl(`apis/site/v2/sports/soccer/${l}/teams/${id}/roster`)).then(d => flat(d.athletes)),
+  schedule: (l, id) => cached(espnUrl(`apis/site/v2/sports/soccer/${l}/teams/${id}/schedule`)).then(d => (d.events || []).map(norm)),
+  summary: (l, id) => cached(espnUrl(`apis/site/v2/sports/soccer/${l}/summary`, { event: id }), 10000),
+  news: l => cached(espnUrl(`apis/site/v2/sports/soccer/${l}/news`)).then(d => d.articles || []),
 }
 // Flatten an ESPN event into one simple shape (scores are strings or {displayValue})
 export function norm(ev) {
